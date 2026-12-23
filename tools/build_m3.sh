@@ -8,6 +8,11 @@ RT="$CACHE/rt_objs"
 GEN="$CACHE/m2_gen"
 mkdir -p "$RT"
 
+if [ -f "$CACHE/core_shards/shard_075.o" ] && ! nm "$CACHE/core_shards/shard_075.o" | grep -c orig_g_1015273cb >/dev/null; then
+    echo "[build_m3] The engine shards come from an older version of bo3mac. Run ./install.sh first." >&2
+    exit 1
+fi
+
 # Generate M2 symbol registry & weak Aspyr stubs if missing or if any core shard changed
 NEED_GEN=0
 if [ ! -f "$GEN/gen_registry.c" ] || [ ! -f "$GEN/gen_extra_reg.c" ] || [ ! -f "$GEN/gen_binds.c" ] || [ ! -f "$GEN/gen_aspyr_weak.c" ]; then
@@ -39,6 +44,7 @@ clang "${CFLAGS[@]}" -c "$ROOT/runtime/havok_convert.c" -o "$RT/havok_convert.o"
 clang "${CFLAGS[@]}" -c "$ROOT/runtime/nav_convert.c" -o "$RT/nav_convert.o"
 clang "${CFLAGS[@]}" -c "$ROOT/runtime/script_fixes.c" -o "$RT/script_fixes.o"
 clang "${CFLAGS[@]}" -c "$ROOT/runtime/workshop_mac.c" -o "$RT/workshop_mac.o"
+clang++ "${CXXFLAGS[@]}" -c "$ROOT/runtime/stream_sort.cpp" -o "$RT/stream_sort.o"
 
 # Compile generated M2 glue objects if missing or newer than .o
 for gf in gen_aspyr_weak gen_binds gen_registry gen_extra_reg; do
@@ -72,6 +78,7 @@ RT_OBJS=(
     "$RT/nav_convert.o"
     "$RT/script_fixes.o"
     "$RT/workshop_mac.o"
+    "$RT/stream_sort.o"
     "$RT/gen_aspyr_weak.o"
     "$RT/gen_binds.o"
     "$RT/gen_registry.o"

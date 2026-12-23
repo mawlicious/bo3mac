@@ -34,11 +34,12 @@ MCPU = detect_apple_mcpu()
 MIN_VA = "0x1004a0000"
 MAX_VA = "0x1016263d8"
 
-# Core BO3 functions wrapped by runtime/workshop_mac.c (emitted as orig_g_<va>).
+# Core BO3 functions wrapped by runtime/workshop_mac.c and stream_sort.cpp (emitted as orig_g_<va>).
 WORKSHOP_WRAPS = [
     "0x100e09aa9",  # HKAI_InitMapData (shard 057)
     "0x101345b12",  # DB_FindXAssetHeader (shard 062)
     "0x100f16d9a",  # Com_GetBuildIntField (shard 041)
+    "0x1015273cb",  # texture streamer's insertion sort (shard 075)
 ]
 WRAP_ARGS = [arg for va in WORKSHOP_WRAPS for arg in ("--wrap-va", va)]
 
@@ -93,7 +94,7 @@ CROSSPLAY_PATCHES = [
     (0x1315ffc, "10270000", "30750000", "Lobby join-info timeout 10000->30000ms (g_101315623, shard 063)"),
 ]
 
-WORKSHOP_SHARDS = [41, 42, 57, 62, 73]
+WORKSHOP_SHARDS = [41, 42, 57, 62, 73, 75]
 CROSSPLAY_SHARDS = [17, 25, 28, 32, 36, 41, 47, 49, 53, 55, 59, 63, 64, 71, 72, 74, 76]
 ALL_SHARDS = sorted(set(WORKSHOP_SHARDS) | set(CROSSPLAY_SHARDS))
 

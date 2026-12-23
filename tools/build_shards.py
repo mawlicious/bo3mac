@@ -41,6 +41,7 @@ WRAP_VAS = [
     "0x100e09aa9",  # HKAI_InitMapData (native Havok nav conversion wrapper)
     "0x101345b12",  # DB_FindXAssetHeader (Roulette V2 script callback fix)
     "0x100f16d9a",  # Com_GetBuildIntField (Mac! compatibility probe)
+    "0x1015273cb",  # insertion sort of the texture streamer (runtime/stream_sort.cpp)
 ]
 WRAP_ARGS = [arg for va in WRAP_VAS for arg in ("--wrap-va", va)]
 

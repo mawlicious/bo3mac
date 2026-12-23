@@ -23,7 +23,7 @@ APP_DEST="/Applications/BO3 Mac.app"
 TMP_CLEANUP=()
 cleanup() {
     for p in "${TMP_CLEANUP[@]:-}"; do
-        [ -n "$p" ] && rm -rf "$p"
+        if [ -n "$p" ]; then rm -rf "$p"; fi  # "&&" would become the exit status
     done
 }
 trap cleanup EXIT
@@ -185,7 +185,7 @@ SHARDS_DIR="$CACHE_DIR/core_shards"
 BUILD_STAMP="$CACHE_DIR/.build_stamp"
 LIFTER_SHA="$(shasum -a 256 "$ROOT/build/bo3_lift" | awk '{print $1}' | cut -c1-16)"
 CLANG_ID="$(clang --version | head -n 1 | shasum -a 256 | awk '{print $1}' | cut -c1-12)"
-WANT_STAMP="exe=${EXE_SHA} mcpu=${MCPU} lifter=${LIFTER_SHA} clang=${CLANG_ID} crossplay=${CROSSPLAY} workshop=1"
+WANT_STAMP="exe=${EXE_SHA} mcpu=${MCPU} lifter=${LIFTER_SHA} clang=${CLANG_ID} crossplay=${CROSSPLAY} workshop=2"
 CUR_STAMP=""
 [ -f "$BUILD_STAMP" ] && CUR_STAMP="$(cat "$BUILD_STAMP" 2>/dev/null || true)"
 
@@ -197,7 +197,7 @@ fi
 NEED_FULL_SHARDS=0
 if [ "$REBUILD" -eq 1 ] || [ "$EXISTING_SHARDS" -lt 81 ] || [ -z "$CUR_STAMP" ] ||
    ! printf '%s' "$CUR_STAMP" | grep -q "exe=${EXE_SHA} mcpu=${MCPU} lifter=${LIFTER_SHA} clang=${CLANG_ID} " ||
-   { [ "$EXE_SHA" != "$STOCK_SHA256" ] && ! printf '%s' "$CUR_STAMP" | grep -q "workshop=1"; }; then
+   { [ "$EXE_SHA" != "$STOCK_SHA256" ] && ! printf '%s' "$CUR_STAMP" | grep -q "workshop=2"; }; then
     NEED_FULL_SHARDS=1
 fi
 
