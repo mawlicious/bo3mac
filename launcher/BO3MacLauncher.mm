@@ -4,7 +4,6 @@
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,6 +13,13 @@
 #include <algorithm>
 #include <string>
 #include <vector>
+#include "game_locator.h"
+
+using bo3::autodetect_game_dir;
+using bo3::file_exists;
+using bo3::home_dir;
+using bo3::is_valid_bo3_dir;
+using bo3::resolve_game_dir;
 
 // =========================================================================
 // BO3 Mac.app — Native Apple Silicon GUI Launcher
@@ -46,14 +52,6 @@ struct HardwareInfo {
     bool        rec_lossy = false;
     uint32_t    rec_latency = 2;
 };
-
-static std::string home_dir() {
-    const char *h = getenv("HOME");
-    if (h && h[0]) return std::string(h);
-    struct passwd *pw = getpwuid(getuid());
-    if (pw && pw->pw_dir && pw->pw_dir[0]) return std::string(pw->pw_dir);
-    return std::string("/tmp");
-}
 
 static std::string settings_dir_path() {
     std::string lib = home_dir() + "/Library";
@@ -88,16 +86,6 @@ static bool gpu_has_apple_gen(const std::string &gpu, int gen) {
         pos = end;
     }
     return false;
-}
-
-static bool file_exists(const std::string &p) {
-    struct stat st;
-    return !p.empty() && stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode);
-}
-
-static bool is_valid_bo3_dir(const std::string &dir) {
-    if (dir.empty()) return false;
-    return file_exists(dir + "/CoDBlkOps3.app/Contents/MacOS/CoDBlkOps3_Exe");
 }
 
 static HardwareInfo probe_hardware() {
@@ -152,62 +140,6 @@ static HardwareInfo probe_hardware() {
     return hw;
 }
 
-static std::vector<std::string> parse_steam_libraries(const std::string &vdf_path) {
-    std::vector<std::string> libs;
-    FILE *fp = fopen(vdf_path.c_str(), "r");
-    if (!fp) return libs;
-    char line[1024];
-    while (fgets(line, sizeof(line), fp)) {
-        const char *key = strstr(line, "\"path\"");
-        if (!key) continue;
-        const char *q1 = strchr(key + 6, '"');
-        if (!q1) continue;
-        const char *q2 = strchr(q1 + 1, '"');
-        if (!q2 || q2 <= q1 + 1) continue;
-        std::string raw(q1 + 1, (size_t)(q2 - q1 - 1));
-        // Unescape double backslashes if any
-        std::string clean;
-        for (size_t i = 0; i < raw.size(); i++) {
-            if (raw[i] == '\\' && i + 1 < raw.size() && raw[i + 1] == '\\') {
-                clean.push_back('\\');
-                i++;
-            } else {
-                clean.push_back(raw[i]);
-            }
-        }
-        if (!clean.empty()) libs.push_back(clean);
-    }
-    fclose(fp);
-    return libs;
-}
-
-static std::string autodetect_game_dir(const std::string &saved_dir) {
-    if (is_valid_bo3_dir(saved_dir)) return saved_dir;
-    if (const char *env = getenv("BO3_GAME_DIR"); env && is_valid_bo3_dir(env)) return env;
-
-    std::string steam_root = home_dir() + "/Library/Application Support/Steam";
-    std::vector<std::string> roots;
-    roots.push_back(steam_root);
-    auto vdf_libs = parse_steam_libraries(steam_root + "/steamapps/libraryfolders.vdf");
-    roots.insert(roots.end(), vdf_libs.begin(), vdf_libs.end());
-
-    // Scan /Volumes/* for external Steam libraries
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSArray<NSString *> *vols = [fm contentsOfDirectoryAtPath:@"/Volumes" error:nil];
-    for (NSString *v in vols) {
-        std::string base = std::string("/Volumes/") + v.UTF8String;
-        roots.push_back(base + "/SteamLibrary");
-        roots.push_back(base + "/Steam");
-        roots.push_back(base + "/Games/SteamLibrary");
-    }
-
-    for (const auto &r : roots) {
-        std::string cand = r + "/steamapps/common/Call of Duty Black Ops III";
-        if (is_valid_bo3_dir(cand)) return cand;
-    }
-    return "";
-}
-
 static std::string autodetect_cache_dir(const std::string &saved_cache) {
     if (!saved_cache.empty() && file_exists(saved_cache + "/libbo3_recomp.dylib")) return saved_cache;
     for (const char *var : { "BO3MAC_CACHE_DIR", "BO3ARM_CACHE_DIR" }) {
@@ -217,12 +149,17 @@ static std::string autodetect_cache_dir(const std::string &saved_cache) {
     }
     std::string def = home_dir() + "/Library/Caches/bo3mac";
     if (file_exists(def + "/libbo3_recomp.dylib")) return def;
-    NSString *res_dir = [[NSBundle mainBundle] resourcePath];
-    if (res_dir) {
-        std::string rd = res_dir.UTF8String;
-        if (file_exists(rd + "/libbo3_recomp.dylib")) return rd;
-    }
     return !saved_cache.empty() ? saved_cache : def;
+}
+
+// The recompiled engine: inside this app when BO3 Mac Builder or install.sh made it, else (an app
+// from `make app`) the developer build in the cache folder.
+static std::string engine_dylib_path(const std::string &cache_dir) {
+    if (NSString *res = [[NSBundle mainBundle] resourcePath]) {
+        std::string bundled = std::string(res.UTF8String) + "/engine/libbo3_recomp.dylib";
+        if (file_exists(bundled)) return bundled;
+    }
+    return cache_dir + "/libbo3_recomp.dylib";
 }
 
 static bool parse_u32(const char *s, uint32_t *out) {
@@ -365,7 +302,7 @@ static bool is_steam_running() {
 
 - (void)refreshStatus {
     bool has_game = is_valid_bo3_dir(_cfg.game_dir);
-    std::string dylib = _cfg.cache_dir + "/libbo3_recomp.dylib";
+    std::string dylib = engine_dylib_path(_cfg.cache_dir);
     bool has_dylib = file_exists(dylib);
     bool steam_up = is_steam_running();
 
@@ -375,7 +312,7 @@ static bool is_steam_running() {
         _gamePathLabel.stringValue = @"Install Call of Duty: Black Ops III via Steam first.";
         _playBtn.enabled = NO;
     } else if (!has_dylib) {
-        _statusLabel.stringValue = @"Native ARM64 build not found — run ./install.sh first";
+        _statusLabel.stringValue = @"Not built yet — open BO3 Mac Builder and press Build";
         _statusLabel.textColor = [NSColor systemOrangeColor];
         _gamePathLabel.stringValue = [NSString stringWithFormat:@"Expected: %s", dylib.c_str()];
         _playBtn.enabled = NO;
@@ -461,8 +398,8 @@ static bool is_steam_running() {
     panel.title = @"Locate \"Call of Duty Black Ops III\" Steam Folder";
     panel.prompt = @"Select Folder";
     if ([panel runModal] == NSModalResponseOK && panel.URL) {
-        std::string chosen = panel.URL.path.UTF8String;
-        if (is_valid_bo3_dir(chosen)) {
+        std::string chosen = resolve_game_dir(panel.URL.path.UTF8String);
+        if (!chosen.empty()) {
             _cfg.game_dir = chosen;
             save_config(_cfg);
             [self refreshStatus];
@@ -494,12 +431,12 @@ static bool is_steam_running() {
     if (![[NSFileManager defaultManager] isExecutableFileAtPath:loaderPath]) {
         NSAlert *al = [[NSAlert alloc] init];
         al.messageText = @"Missing bo3_loader Binary";
-        al.informativeText = @"bo3_loader was not found inside BO3 Mac.app. Re-run ./install.sh to rebuild the app bundle.";
+        al.informativeText = @"bo3_loader was not found inside BO3 Mac.app. Build BO3 Mac again with BO3 Mac Builder.";
         [al runModal];
         return;
     }
 
-    std::string dylib = _cfg.cache_dir + "/libbo3_recomp.dylib";
+    std::string dylib = engine_dylib_path(_cfg.cache_dir);
     std::string assets = _cfg.game_dir + "/CoDBlkOps3.app/Contents/Assets";
     std::string metallib = _cfg.game_dir + "/CoDBlkOps3.app/Contents/Resources/Generic.metallib";
 

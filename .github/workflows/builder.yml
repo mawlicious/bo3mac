@@ -1,0 +1,52 @@
+name: Builder
+
+# Tests the build and packages BO3 Mac Builder.app. No game files are involved: the end-to-end
+# test uses a stand-in executable. Pushing a tag such as v1.1.0 also publishes the zip as a release.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  builder:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      # What players have: the Python of Apple's Command Line Tools, not the runner's own.
+      PYTHON: /usr/bin/python3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the build engine
+        run: $PYTHON -m unittest discover -s tests/builder
+      - name: Package the Builder
+        run: |
+          case "$GITHUB_REF" in refs/tags/v*) export BO3MAC_VERSION="${GITHUB_REF_NAME#v}" ;; esac
+          bash tools/make_builder.sh
+      - name: Build the stand-in game with the packaged kit
+        run: $PYTHON tests/builder/end_to_end.py "build/builder/BO3 Mac Builder.app/Contents/Resources/kit"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BO3-Mac-Builder
+          path: build/builder/BO3-Mac-Builder.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: builder
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: BO3-Mac-Builder
+      - run: gh release create "$GITHUB_REF_NAME" BO3-Mac-Builder.zip --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

@@ -14,7 +14,7 @@ BUILD_DIR := build
 LIFTER_SRCS := lifter/macho_loader.cpp lifter/cfg.cpp lifter/ir_emitter.cpp lifter/ir_int.cpp lifter/ir_sse.cpp lifter/main.cpp
 LIFTER_OBJS := $(patsubst lifter/%.cpp,$(BUILD_DIR)/lifter_%.o,$(LIFTER_SRCS))
 
-.PHONY: all clean coverage app
+.PHONY: all clean coverage app builder
 
 all: $(BUILD_DIR)/bo3_lift $(BUILD_DIR)/bo3_loader
 
@@ -33,6 +33,9 @@ $(BUILD_DIR)/bo3_loader: loader/bo3_loader.c | $(BUILD_DIR)
 
 app: $(BUILD_DIR)/bo3_loader
 	bash tools/build_app.sh
+
+builder:
+	bash tools/make_builder.sh
 
 coverage: $(BUILD_DIR)/bo3_lift
 	@BO3_EXE="$$(python3 tools/bo3_paths.py --exe)" && \

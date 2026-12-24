@@ -2,7 +2,7 @@
 """Universal Apple Silicon & Steam BO3 path/hardware auto-discovery for bo3mac.
 
 Importable from Python scripts and runnable as a tiny CLI helper from shell scripts:
-  python3 tools/bo3_paths.py --game-dir|--exe|--assets|--metallib|--cache-dir|--mcpu|--workers|--zydis-dir
+  python3 tools/bo3_paths.py --game-dir|--exe|--assets|--metallib|--cache-dir|--mcpu|--workers|--zydis-dir|--stock-sha256
 """
 from __future__ import annotations
 
@@ -12,6 +12,9 @@ import os
 import re
 import subprocess
 import sys
+
+# CoDBlkOps3_Exe as Steam ships it for macOS (v98): the only build the patches and shims are made for.
+STOCK_SHA256 = "932f0918fb9871bc625b69a587135a5c2976e9f9e6b7289cfadda8ab996e1cd0"
 
 
 def _home_dir() -> str:
@@ -150,10 +153,10 @@ def _clang_supports_mcpu(mcpu: str) -> bool:
             ["clang", "-arch", "arm64", f"-mcpu={mcpu}", "-x", "c", "-c", "/dev/null", "-o", "/dev/null"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=5,
+            timeout=60,  # the first clang run after installing Apple's tools can take several seconds
         )
         return r.returncode == 0
-    except OSError:
+    except (OSError, subprocess.SubprocessError):
         return False
 
 
@@ -212,6 +215,7 @@ def main() -> int:
     ap.add_argument("--zydis-dir", action="store_true")
     ap.add_argument("--mcpu", action="store_true")
     ap.add_argument("--workers", action="store_true")
+    ap.add_argument("--stock-sha256", action="store_true")
     args = ap.parse_args()
 
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -243,6 +247,8 @@ def main() -> int:
         print(detect_apple_mcpu())
     elif args.workers:
         print(detect_workers())
+    elif args.stock_sha256:
+        print(STOCK_SHA256)
     else:
         print(f"game_dir={find_bo3_dir() or ''}")
         print(f"cache_dir={find_cache_dir()}")

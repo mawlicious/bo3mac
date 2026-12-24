@@ -27,7 +27,7 @@ os.makedirs(GEN_DIR, exist_ok=True)
 
 core_objs = sorted(glob.glob(os.path.join(SHARDS_DIR, "shard_[0-9][0-9][0-9].o")))
 if not core_objs:
-    sys.exit(f"gen_m2_glue: no core shards found in {SHARDS_DIR} (run tools/build_shards.py first)")
+    sys.exit(f"gen_m2_glue: no core shards found in {SHARDS_DIR} (tools/build_game.py makes them)")
 
 def _scan_g_symbols(objs, defined: bool) -> set[str]:
     flag = "-gU" if defined else "-gu"

@@ -49,6 +49,13 @@
 - Cutscene player (`+0x0fb9xxx..+0x0fbaxxx`) replaced natively with `AVAssetReader` + `CVMetalTextureCache`.
 - Friends-only Steam lobby/P2P security, Workshop, Windows v100 cross-play, and Havok nav/script fixes integrated natively in C/C++.
 
+### 6. Builder & Kit
+- **Kit** (`tools/build_kit.sh`): the prebuilt lifter, runtime objects, `BO3 Mac.app` without its engine, and the build scripts. It contains nothing derived from the game. `BO3 Mac Builder.app` (`tools/make_builder.sh`) carries one with runtime objects for every CPU clang can tune for; `./install.sh` makes one for the host CPU.
+- **Build** (`tools/build_game.py`, the same for both): verify `CoDBlkOps3_Exe` → patch a private copy (`tools/engine_patches.py`) → lift and compile 81 shards → generate the symbol registry → link → embed `libbo3_recomp.dylib` and its `.build_stamp` in `Contents/Resources/engine` → sign ad hoc → install.
+- **All shards are lifted from the patched copy.** Which shard a function lands in depends on `std::sort`'s order for equally sized functions, which differs between C++ libraries, so nothing may assume a function's shard number.
+- **Shard objects are keyed by a hash of their IR**, compiler and flags: a stopped build continues, and toggling cross-play recompiles only the shards whose code changed.
+- **Tests** (`tests/builder`): `python3 -m unittest discover -s tests/builder` runs anywhere with a fake toolchain; `end_to_end.py KIT` runs a real kit on a stand-in executable with the game's exact function layout and none of its code.
+
 ## Milestones & Hard Binary Gates
 - **M0 (Static Audit & Model 0 Loader):** Verified `bo3_loader` (20/20 zero-slide, SHA-256, 10k mmap disjointness), `libc++` ABI probe, full JSON manifests (`functions`, `dice_jumptables`, `imports`, `seam_edges`, `mod_init_func`, `thread_vars`), and decompiled Aspyr seam & shader format.
 - **M1 (Custom Lifter & Rosetta 2 Differential Fuzzer):** Zydis→LLVM IR lifter passing 100% of engine non-AVX mnemonics (100k+ randomized states vs Rosetta 2, 0 bit mismatches) + 100+ real BO3 leaf functions matching Rosetta 2 bit-for-bit + synthetic `setjmp`/EH/callback/TLS fixtures + full sharded engine compile.
